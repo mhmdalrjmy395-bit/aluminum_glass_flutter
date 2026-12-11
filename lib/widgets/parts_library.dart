@@ -266,12 +266,13 @@ class _PartsLibraryState extends State<PartsLibrary> {
       y: 50,
       width: type == PieceType.glass || type == PieceType.panel
           ? 600
-          : (type == PieceType.accessory ? 60 : 2000),
+          : (type == PieceType.accessory ? 60 : 350),
       height: type == PieceType.glass || type == PieceType.panel
           ? 800
-          : (type == PieceType.accessory ? 60 : 80),
+          : (type == PieceType.accessory ? 60 : 45),
       colorHex: it.colorHex,
       thicknessMm: it.thicknessMm,
+      rotation: 0.0,
       extra: {'supplier': it.supplier, 'catalog_id': it.id},
     );
 

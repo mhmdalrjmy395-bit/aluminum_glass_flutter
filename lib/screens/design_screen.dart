@@ -469,6 +469,97 @@ class _DesignScreenState extends State<DesignScreen> {
     }
   }
 
+  Future<void> _showRenameDialog() async {
+    final controller = TextEditingController(text: widget.projectName);
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل اسم المشروع'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: 'اسم المشروع الجديد'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          ElevatedButton(
+            onPressed: () async {
+              final newName = controller.text.trim();
+              if (newName.isNotEmpty) {
+                final db = context.read<AppDatabase>();
+                final projects = await db.getAllProjects();
+                final current = projects.firstWhere(
+                  (p) => p.id == widget.projectId,
+                  orElse: () => Project(
+                    id: widget.projectId,
+                    name: widget.projectName,
+                    createdAt: DateTime.now(),
+                    updatedAt: DateTime.now(),
+                  ),
+                );
+                await db.updateProject(current.copyWith(name: newName));
+                if (mounted) {
+                  Navigator.pop(ctx);
+                  setState(() {});
+                }
+              }
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDeleteProjectDialog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف المشروع'),
+        content: const Text('هل أنت متأكد من حذف هذا المشروع نهائياً؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final db = context.read<AppDatabase>();
+      await db.deleteProject(widget.projectId);
+      if (mounted) {
+        Navigator.pop(context);
+      }
+    }
+  }
+
+  Future<void> _showResetCanvasDialog() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إعادة تعيين لوحة العمل'),
+        content: const Text('هل تريد مسح جميع القطع الحالية في التصميم؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('مسح اللوحة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final db = context.read<AppDatabase>();
+      await db.deletePiecesForProject(widget.projectId);
+      if (mounted) {
+        context.read<DesignController>().loadPieces([]);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -486,6 +577,40 @@ class _DesignScreenState extends State<DesignScreen> {
               icon: const Icon(Icons.folder_shared),
               tooltip: 'عرض المشاريع وبياناتها',
               onPressed: _showAllProjectsDialog,
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'خيارات إضافية',
+              onSelected: (value) async {
+                switch (value) {
+                  case 'export':
+                    await _exportImage();
+                    break;
+                  case 'save':
+                    await _save();
+                    break;
+                  case 'share':
+                    _showCutList();
+                    break;
+                  case 'edit':
+                    await _showRenameDialog();
+                    break;
+                  case 'delete':
+                    await _showDeleteProjectDialog();
+                    break;
+                  case 'reset':
+                    await _showResetCanvasDialog();
+                    break;
+                }
+              },
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(value: 'export', child: Row(children: [Icon(Icons.photo_camera, size: 18), SizedBox(width: 8), Text('التصدير')])),
+                const PopupMenuItem(value: 'save', child: Row(children: [Icon(Icons.save, size: 18), SizedBox(width: 8), Text('الحفظ')])),
+                const PopupMenuItem(value: 'share', child: Row(children: [Icon(Icons.share, size: 18), SizedBox(width: 8), Text('المشاركة (كشف القطع)')])),
+                const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit, size: 18), SizedBox(width: 8), Text('التعديل (تسمية)')])),
+                const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete, size: 18, color: Colors.red), SizedBox(width: 8), Text('الحذف', style: TextStyle(color: Colors.red))])),
+                const PopupMenuItem(value: 'reset', child: Row(children: [Icon(Icons.refresh, size: 18), SizedBox(width: 8), Text('إعادة تعيين (مسح اللوحة)')])),
+              ],
             ),
             IconButton(
               icon: const Icon(Icons.save),
