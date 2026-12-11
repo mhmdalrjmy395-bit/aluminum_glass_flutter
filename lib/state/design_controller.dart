@@ -7,8 +7,6 @@ class DesignController extends ChangeNotifier {
   bool _showGrid = true;
   double _zoom = 1.0;
   Offset _pan = Offset.zero;
-  double _rotationX = 0.0;
-  double _rotationY = 0.0;
 
   List<DesignPiece> get pieces => List.unmodifiable(_pieces);
   DesignPiece? get selectedPiece => _selectedPiece;
@@ -16,8 +14,6 @@ class DesignController extends ChangeNotifier {
   bool get showGrid => _showGrid;
   double get zoom => _zoom;
   Offset get pan => _pan;
-  double get rotationX => _rotationX;
-  double get rotationY => _rotationY;
 
   void toggleGrid() {
     _showGrid = !_showGrid;
@@ -34,23 +30,9 @@ class DesignController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setRotation(double rx, double ry) {
-    _rotationX = rx;
-    _rotationY = ry;
-    notifyListeners();
-  }
-
-  void rotate(double dx, double dy) {
-    _rotationY += dx * 0.015;
-    _rotationX -= dy * 0.015;
-    notifyListeners();
-  }
-
   void resetView() {
     _zoom = 1.0;
     _pan = Offset.zero;
-    _rotationX = 0.0;
-    _rotationY = 0.0;
     notifyListeners();
   }
 

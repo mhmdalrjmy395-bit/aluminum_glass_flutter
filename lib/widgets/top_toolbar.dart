@@ -6,6 +6,7 @@ class TopToolbar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback onShowTemplates;
   final ValueChanged<String> onSelectCategory;
   final String selectedCategory;
+  final VoidCallback? onOpenLibrary;
 
   const TopToolbar({
     super.key,
@@ -14,6 +15,7 @@ class TopToolbar extends StatelessWidget implements PreferredSizeWidget {
     required this.onShowTemplates,
     required this.onSelectCategory,
     required this.selectedCategory,
+    this.onOpenLibrary,
   });
 
   @override
@@ -26,9 +28,10 @@ class TopToolbar extends StatelessWidget implements PreferredSizeWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: Row(
         children: [
+          // الأزرار العامة في الجانب
           IconButton(
             icon: const Icon(Icons.library_books, color: Colors.white),
-            tooltip: 'المكتبة',
+            tooltip: 'المكتبة الجانبية',
             onPressed: onToggleLibrary,
           ),
           IconButton(
@@ -42,22 +45,26 @@ class TopToolbar extends StatelessWidget implements PreferredSizeWidget {
             onPressed: onShowTemplates,
           ),
           const VerticalDivider(color: Colors.white24, indent: 8, endIndent: 8),
-          // شريط تمرير عرضي لأزرار المواد (زجاج، حديد، قطاعات، إلخ) في الشريط العلوي
+
+          // أزرار التصنيفات في منتصف أعلى الشاشة
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildCategoryButton(context, 'زجاج', 'glass', Icons.window),
-                  const SizedBox(width: 6),
-                  _buildCategoryButton(context, 'قطاعات ألمنيوم', 'profile', Icons.architecture),
-                  const SizedBox(width: 6),
-                  _buildCategoryButton(context, 'حديد', 'iron', Icons.fitness_center),
-                  const SizedBox(width: 6),
-                  _buildCategoryButton(context, 'حشوات وشبك', 'panel', Icons.grid_view),
-                  const SizedBox(width: 6),
-                  _buildCategoryButton(context, 'إكسسوارات', 'accessory', Icons.settings),
-                ],
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _buildCategoryButton(context, 'زجاج', 'glass', Icons.window),
+                    const SizedBox(width: 6),
+                    _buildCategoryButton(context, 'قطاعات ألمنيوم', 'profile', Icons.architecture),
+                    const SizedBox(width: 6),
+                    _buildCategoryButton(context, 'حديد', 'iron', Icons.fitness_center),
+                    const SizedBox(width: 6),
+                    _buildCategoryButton(context, 'حشوات وشبك', 'panel', Icons.grid_view),
+                    const SizedBox(width: 6),
+                    _buildCategoryButton(context, 'إكسسوارات', 'accessory', Icons.settings),
+                  ],
+                ),
               ),
             ),
           ),
@@ -81,7 +88,10 @@ class TopToolbar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         backgroundColor: isSelected ? Colors.blue.shade700 : Colors.white,
-        onPressed: () => onSelectCategory(key),
+        onPressed: () {
+          onSelectCategory(key);
+          onOpenLibrary?.call();
+        },
       ),
     );
   }

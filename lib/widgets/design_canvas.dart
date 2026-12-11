@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../database/app_database.dart';
@@ -18,9 +19,9 @@ class _DesignCanvasState extends State<DesignCanvas> {
   Offset? _pieceDragStart;
   int? _draggingPieceId;
   String? _draggingPieceName;
-  String? _activeHandle; // 'TL', 'TR', 'BL', 'BR'
+  String? _activeHandle; // 'TL', 'TR', 'BL', 'BR', 'ROTATE'
   DesignPiece? _resizingPieceInitial;
-  bool _isOrbitMode = false; // وضع التدوير ثلاثي الأبعاد الشامل
+  bool _isOrbitMode = false;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +51,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
               : (type == PieceType.accessory ? 60 : 80),
           colorHex: it.colorHex,
           thicknessMm: it.thicknessMm,
+          rotation: 0.0,
           extra: {'supplier': it.supplier, 'catalog_id': it.id},
         );
 
@@ -62,7 +64,9 @@ class _DesignCanvasState extends State<DesignCanvas> {
         return GestureDetector(
           onScaleStart: (d) {
             final local = d.localFocalPoint;
-            if (d.pointerCount >= 2 || _isOrbitMode) {
+            final world = _screenToWorld(local, ctrl);
+
+            if (_isOrbitMode || d.pointerCount >= 2) {
               setState(() {
                 _dragStart = local;
               });
@@ -70,12 +74,20 @@ class _DesignCanvasState extends State<DesignCanvas> {
             }
 
             if (d.pointerCount == 1) {
-              final world = _screenToWorld(local, ctrl);
-
-              // 1. Check resize handles
+              // 1. Check if clicking on rotation handle of selected piece
               if (ctrl.selectedPiece != null) {
                 final sel = ctrl.selectedPiece!;
-                final handleHit = _hitTestHandles(world, sel, ctrl.zoom);
+                if (_hitTestRotateHandle(world, sel)) {
+                  setState(() {
+                    _activeHandle = 'ROTATE';
+                    _resizingPieceInitial = sel;
+                    _dragStart = local;
+                  });
+                  return;
+                }
+
+                // Check resize handles
+                final handleHit = _hitTestHandles(world, sel);
                 if (handleHit != null) {
                   setState(() {
                     _activeHandle = handleHit;
@@ -111,7 +123,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
           },
           onScaleUpdate: (d) {
             if (_isOrbitMode || d.pointerCount >= 2) {
-              // تدوير ثلاثي الأبعاد أو تكبير بإصبعين
               if (_dragStart != null) {
                 final delta = d.localFocalPoint - _dragStart!;
                 ctrl.rotate(delta.dx, delta.dy);
@@ -126,10 +137,19 @@ class _DesignCanvasState extends State<DesignCanvas> {
             }
 
             if (d.pointerCount == 1 && _dragStart != null) {
-              final delta = d.localFocalPoint - _dragStart!;
+              final local = d.localFocalPoint;
+              final world = _screenToWorld(local, ctrl);
+              final delta = local - _dragStart!;
               final worldDelta = delta / ctrl.zoom;
 
-              if (_activeHandle != null && _resizingPieceInitial != null) {
+              if (_activeHandle == 'ROTATE' && _resizingPieceInitial != null) {
+                // تدوير القطعة مباشرة باللمس من الشاشة
+                final p = _resizingPieceInitial!;
+                final cx = p.x + p.width / 2;
+                final cy = p.y + p.height / 2;
+                final angle = math.atan2(world.dy - cy, world.dx - cx) - math.pi / 2;
+                ctrl.updatePiece(p.copyWith(rotation: angle));
+              } else if (_activeHandle != null && _resizingPieceInitial != null) {
                 final p = _resizingPieceInitial!;
                 double newX = p.x;
                 double newY = p.y;
@@ -182,7 +202,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
               } else {
                 ctrl.setPan(ctrl.pan + delta);
                 setState(() {
-                  _dragStart = d.localFocalPoint;
+                  _dragStart = local;
                 });
               }
             }
@@ -199,7 +219,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
           },
           child: Stack(
             children: [
-              // مساحة العمل مع تحويل ثلاثي الأبعاد (3D Perspective Rotation & Pan/Zoom)
               LayoutBuilder(
                 builder: (context, constraints) {
                   return Container(
@@ -207,7 +226,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
                     child: Center(
                       child: Transform(
                         transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.001) // منظور ثلاثي الأبعاد حقيقي
+                          ..setEntry(3, 2, 0.001)
                           ..translate(ctrl.pan.dx, ctrl.pan.dy)
                           ..rotateX(ctrl.rotationX)
                           ..rotateY(ctrl.rotationY)
@@ -228,7 +247,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
                   );
                 },
               ),
-              // لوحة التحكم السريعة للتدوير الثلاثي الأبعاد (Orbit 3D Floating Controls)
+              // لوحة التحكم السريعة للتدوير ثلاثي الأبعاد
               Positioned(
                 bottom: 16,
                 right: 16,
@@ -332,12 +351,20 @@ class _DesignCanvasState extends State<DesignCanvas> {
 
   Offset _screenToWorld(Offset s, DesignController ctrl) {
     return Offset(
-      s.dx - 400, // تقريب مركز المحور
+      s.dx - 400,
       s.dy - 300,
     );
   }
 
-  String? _hitTestHandles(Offset world, DesignPiece p, double zoom) {
+  bool _hitTestRotateHandle(Offset world, DesignPiece p) {
+    // مقبض التدوير العلوي
+    final cx = p.x + p.width / 2;
+    final cy = p.y - 35.0;
+    const radius = 20.0;
+    return (world.dx - cx).abs() <= radius && (world.dy - cy).abs() <= radius;
+  }
+
+  String? _hitTestHandles(Offset world, DesignPiece p) {
     const handleHitRadius = 25.0;
     final tl = Offset(p.x, p.y);
     final tr = Offset(p.x + p.width, p.y);
@@ -389,7 +416,6 @@ class _CanvasPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // إطار مساحة العمل في المنتصف
     final centerOffset = Offset(size.width / 2, size.height / 2);
     canvas.save();
     canvas.translate(centerOffset.dx, centerOffset.dy);
@@ -408,16 +434,24 @@ class _CanvasPainter extends CustomPainter {
       }
     }
 
-    // محاور الإسناد المركزية
+    // محاور الإسناد
     final axisPaint = Paint()
       ..color = Colors.blueGrey.shade200
       ..strokeWidth = 1.0;
     canvas.drawLine(const Offset(-1000, 0), const Offset(1000, 0), axisPaint);
     canvas.drawLine(const Offset(0, -1000), const Offset(0, 1000), axisPaint);
 
-    // القطع الهندسية
+    // القطع والهياكل والزجاج
     for (final p in pieces) {
       final isDragging = p.id == draggingPieceId;
+
+      canvas.save();
+      final cx = p.x + p.width / 2;
+      final cy = p.y + p.height / 2;
+      canvas.translate(cx, cy);
+      canvas.rotate(p.rotation);
+      canvas.translate(-cx, -cy);
+
       final rect = Rect.fromLTWH(p.x, p.y, p.width, p.height);
       final fill = Paint()
         ..color = _hexToColor(p.colorHex)
@@ -486,6 +520,7 @@ class _CanvasPainter extends CustomPainter {
           ..strokeWidth = 2;
         canvas.drawRect(rect.inflate(3), borderPaint);
 
+        // حواف التكبير/التصغير (Resize Handles)
         final handlePaint = Paint()
           ..color = Colors.blue
           ..style = PaintingStyle.fill;
@@ -495,7 +530,33 @@ class _CanvasPainter extends CustomPainter {
         canvas.drawRect(Rect.fromLTWH(p.x + p.width - hs / 2, p.y - hs / 2, hs, hs), handlePaint);
         canvas.drawRect(Rect.fromLTWH(p.x - hs / 2, p.y + p.height - hs / 2, hs, hs), handlePaint);
         canvas.drawRect(Rect.fromLTWH(p.x + p.width - hs / 2, p.y + p.height - hs / 2, hs, hs), handlePaint);
+
+        // مقبض التدوير (Rotation Handle العلوي باللون الأخضر)
+        final rotLinePaint = Paint()
+          ..color = Colors.green
+          ..strokeWidth = 2.0;
+        final rotHandlePaint = Paint()
+          ..color = Colors.green
+          ..style = PaintingStyle.fill;
+
+        final topCenter = Offset(p.x + p.width / 2, p.y);
+        final rotCenter = Offset(p.x + p.width / 2, p.y - 35.0);
+
+        canvas.drawLine(topCenter, rotCenter, rotLinePaint);
+        canvas.drawCircle(rotCenter, 10.0, rotHandlePaint);
+
+        // أيقونة التدوير داخل المقبض
+        final rotIconTp = TextPainter(
+          text: const TextSpan(
+            text: '↻',
+            style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        rotIconTp.paint(canvas, rotCenter - Offset(rotIconTp.width / 2, rotIconTp.height / 2));
       }
+
+      canvas.restore();
     }
 
     canvas.restore();
