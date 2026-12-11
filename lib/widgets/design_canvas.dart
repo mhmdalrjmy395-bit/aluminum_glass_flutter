@@ -21,7 +21,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
   String? _draggingPieceName;
   String? _activeHandle; // 'TL', 'TR', 'BL', 'BR', 'ROTATE'
   DesignPiece? _resizingPieceInitial;
-  bool _isOrbitMode = false;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +65,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
             final local = d.localFocalPoint;
             final world = _screenToWorld(local, ctrl);
 
-            if (_isOrbitMode || d.pointerCount >= 2) {
+            if (d.pointerCount >= 2) {
               setState(() {
                 _dragStart = local;
               });
@@ -122,11 +121,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
             }
           },
           onScaleUpdate: (d) {
-            if (_isOrbitMode || d.pointerCount >= 2) {
-              if (_dragStart != null) {
-                final delta = d.localFocalPoint - _dragStart!;
-                ctrl.rotate(delta.dx, delta.dy);
-              }
+            if (d.pointerCount >= 2) {
               if (d.scale != 1.0) {
                 ctrl.setZoom(ctrl.zoom * (d.scale > 1 ? 1.03 : 0.97));
               }
@@ -143,7 +138,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
               final worldDelta = delta / ctrl.zoom;
 
               if (_activeHandle == 'ROTATE' && _resizingPieceInitial != null) {
-                // تدوير القطعة مباشرة باللمس من الشاشة
                 final p = _resizingPieceInitial!;
                 final cx = p.x + p.width / 2;
                 final cy = p.y + p.height / 2;
@@ -226,10 +220,7 @@ class _DesignCanvasState extends State<DesignCanvas> {
                     child: Center(
                       child: Transform(
                         transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.001)
                           ..translate(ctrl.pan.dx, ctrl.pan.dy)
-                          ..rotateX(ctrl.rotationX)
-                          ..rotateY(ctrl.rotationY)
                           ..scale(ctrl.zoom),
                         alignment: Alignment.center,
                         child: CustomPaint(
@@ -246,72 +237,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
                     ),
                   );
                 },
-              ),
-              // لوحة التحكم السريعة للتدوير ثلاثي الأبعاد
-              Positioned(
-                bottom: 16,
-                right: 16,
-                child: Card(
-                  elevation: 6,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  color: Colors.white.withValues(alpha: 0.95),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'تدوير ثلاثي الأبعاد (من جميع الاتجاهات)',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blueGrey),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.arrow_upward, size: 20),
-                              tooltip: 'مواجهة لأعلى',
-                              onPressed: () => ctrl.setRotation(ctrl.rotationX - 0.2, ctrl.rotationY),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.rotate_left, size: 20),
-                              tooltip: 'تدوير لليسار',
-                              onPressed: () => ctrl.setRotation(ctrl.rotationX, ctrl.rotationY - 0.2),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.refresh, size: 20),
-                              tooltip: 'إعادة ضبط العرض',
-                              onPressed: () => ctrl.resetView(),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.rotate_right, size: 20),
-                              tooltip: 'تدوير لليمين',
-                              onPressed: () => ctrl.setRotation(ctrl.rotationX, ctrl.rotationY + 0.2),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.arrow_downward, size: 20),
-                              tooltip: 'مواجهة لأسفل',
-                              onPressed: () => ctrl.setRotation(ctrl.rotationX + 0.2, ctrl.rotationY),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FilterChip(
-                              label: Text(_isOrbitMode ? 'وضع التدوير الحر: مفعل' : 'وضع التدوير الحر: معطل'),
-                              selected: _isOrbitMode,
-                              onSelected: (val) => setState(() => _isOrbitMode = val),
-                              selectedColor: Colors.blue.shade100,
-                              labelStyle: const TextStyle(fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
               ),
               if (_draggingPieceName != null && _dragStart != null)
                 Positioned(
@@ -357,7 +282,6 @@ class _DesignCanvasState extends State<DesignCanvas> {
   }
 
   bool _hitTestRotateHandle(Offset world, DesignPiece p) {
-    // مقبض التدوير العلوي
     final cx = p.x + p.width / 2;
     final cy = p.y - 35.0;
     const radius = 20.0;
@@ -420,10 +344,10 @@ class _CanvasPainter extends CustomPainter {
     canvas.save();
     canvas.translate(centerOffset.dx, centerOffset.dy);
 
-    // شبكة القياس
+    // شبكة القياس (فقط عند تفعيل الشبكة وبدون خطوط تقطيع أو محاور متقاطعة)
     if (showGrid) {
       final gridPaint = Paint()
-        ..color = Colors.grey.shade300
+        ..color = Colors.grey.shade200
         ..strokeWidth = 0.5 / zoom;
       const step = 50.0;
       for (double x = -1000; x <= 1000; x += step) {
@@ -433,13 +357,6 @@ class _CanvasPainter extends CustomPainter {
         canvas.drawLine(Offset(-1000, y), Offset(1000, y), gridPaint);
       }
     }
-
-    // محاور الإسناد
-    final axisPaint = Paint()
-      ..color = Colors.blueGrey.shade200
-      ..strokeWidth = 1.0;
-    canvas.drawLine(const Offset(-1000, 0), const Offset(1000, 0), axisPaint);
-    canvas.drawLine(const Offset(0, -1000), const Offset(0, 1000), axisPaint);
 
     // القطع والهياكل والزجاج
     for (final p in pieces) {
@@ -545,7 +462,6 @@ class _CanvasPainter extends CustomPainter {
         canvas.drawLine(topCenter, rotCenter, rotLinePaint);
         canvas.drawCircle(rotCenter, 10.0, rotHandlePaint);
 
-        // أيقونة التدوير داخل المقبض
         final rotIconTp = TextPainter(
           text: const TextSpan(
             text: '↻',

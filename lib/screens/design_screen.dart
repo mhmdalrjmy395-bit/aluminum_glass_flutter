@@ -514,6 +514,7 @@ class _DesignScreenState extends State<DesignScreen> {
               onShowTemplates: _showTemplatesDialog,
               selectedCategory: _selectedCategory,
               onSelectCategory: (cat) => setState(() => _selectedCategory = cat),
+              onOpenLibrary: () => setState(() => _libraryOpen = true),
             ),
             Expanded(
               child: Row(
